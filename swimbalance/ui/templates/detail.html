@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% block title_suffix %} — Session Detail{% endblock %}
+
+{% block extra_head %}
+<style>
+    .back-link {
+        display: inline-block;
+        margin-bottom: 16px;
+        color: #3498db;
+        text-decoration: none;
+        font-size: 0.9rem;
+    }
+    .back-link:hover { text-decoration: underline; }
+    .summary-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px 32px;
+        font-size: 0.95rem;
+    }
+    .summary-grid dt { color: #999; font-weight: 500; }
+    .summary-grid dd { font-weight: 600; margin-bottom: 8px; }
+    .asym-badge {
+        display: inline-block;
+        padding: 2px 10px;
+        border-radius: 10px;
+        font-size: 0.85rem;
+        font-weight: 600;
+        color: white;
+    }
+    .chart-img {
+        width: 100%;
+        border-radius: 6px;
+        margin-top: 8px;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<a href="/history" class="back-link">&larr; Back to History</a>
+
+<div class="card">
+    <h2>Session: {{ session.start_time[:16] if session.start_time else "Unknown" }}</h2>
+    <dl class="summary-grid">
+        <dt>Duration</dt>
+        <dd>{{ "%d:%02d"|format(session.duration_seconds // 60, session.duration_seconds % 60) }}</dd>
+
+        <dt>Total Strokes</dt>
+        <dd>{{ session.strokes_left + session.strokes_right }}
+            (L: {{ session.strokes_left }}, R: {{ session.strokes_right }})</dd>
+
+        <dt>Avg Stroke Duration</dt>
+        <dd>L: {{ "%.2f"|format(session.avg_duration_left_ms / 1000) }}s,
+            R: {{ "%.2f"|format(session.avg_duration_right_ms / 1000) }}s</dd>
+
+        <dt>Asymmetry Index</dt>
+        <dd>
+            {{ "%.1f"|format(session.asymmetry_percent) }}%
+            <span class="asym-badge" style="background: {{ asym_color }};">{{ asym_label }}</span>
+        </dd>
+    </dl>
+</div>
+
+<div class="card">
+    <h2>Left Hand — Gyro Signal</h2>
+    <img class="chart-img" src="/api/chart/{{ session.id }}/gyro_left" alt="Left hand gyro signal">
+</div>
+
+<div class="card">
+    <h2>Right Hand — Gyro Signal</h2>
+    <img class="chart-img" src="/api/chart/{{ session.id }}/gyro_right" alt="Right hand gyro signal">
+</div>
+
+<div class="card">
+    <h2>Stroke Duration Over Time</h2>
+    <img class="chart-img" src="/api/chart/{{ session.id }}/duration" alt="Stroke duration chart">
+</div>
+
+<div class="card">
+    <h2>Asymmetry Over Time</h2>
+    <img class="chart-img" src="/api/chart/{{ session.id }}/asymmetry" alt="Asymmetry chart">
+</div>
+{% endblock %}

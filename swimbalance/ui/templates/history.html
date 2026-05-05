@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% block title_suffix %} — History{% endblock %}
+
+{% block extra_head %}
+<style>
+    table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 0.95rem;
+    }
+    th {
+        text-align: left;
+        padding: 10px 12px;
+        border-bottom: 2px solid #ddd;
+        color: #777;
+        font-weight: 600;
+        font-size: 0.85rem;
+        text-transform: uppercase;
+    }
+    td {
+        padding: 10px 12px;
+        border-bottom: 1px solid #eee;
+    }
+    tr:hover td { background: #f8f9fa; }
+    .actions a, .actions button {
+        margin-right: 8px;
+        font-size: 0.85rem;
+    }
+    .actions button {
+        background: none;
+        border: none;
+        color: #e74c3c;
+        cursor: pointer;
+        padding: 0;
+        font-size: 0.85rem;
+    }
+    .actions button:hover { text-decoration: underline; }
+    .actions a { color: #3498db; text-decoration: none; }
+    .actions a:hover { text-decoration: underline; }
+    .empty-state {
+        text-align: center;
+        padding: 48px 0;
+        color: #999;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="card">
+    <h2>Session History</h2>
+    {% if sessions %}
+    <table>
+        <thead>
+            <tr>
+                <th>Date</th>
+                <th>Duration</th>
+                <th>Strokes L / R</th>
+                <th>Asymmetry</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+        {% for s in sessions %}
+            <tr>
+                <td>{{ s.start_time[:16] if s.start_time else "Unknown" }}</td>
+                <td>{{ "%d:%02d"|format(s.duration_seconds // 60, s.duration_seconds % 60) }}</td>
+                <td>{{ s.strokes_left }} / {{ s.strokes_right }}</td>
+                <td>{{ "%.1f"|format(s.asymmetry_percent) }}%</td>
+                <td class="actions">
+                    <a href="/detail/{{ s.id }}">View</a>
+                    <a href="/api/export/{{ s.id }}">Export</a>
+                    <button onclick="deleteSession('{{ s.id }}')">Delete</button>
+                </td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <div class="empty-state">
+        <p>No sessions recorded yet.</p>
+        <p class="mt-1"><a href="/" class="btn btn-primary btn-sm">Start your first session</a></p>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function deleteSession(id) {
+    if (!confirm("Delete this session? This cannot be undone.")) return;
+    fetch("/api/delete/" + id, { method: "POST" })
+        .then(r => r.json())
+        .then(() => { window.location.reload(); });
+}
+</script>
+{% endblock %}

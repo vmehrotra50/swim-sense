@@ -1,0 +1,113 @@
+{% extends "base.html" %}
+
+{% block nav_extra %}
+<span class="mode-badge">{{ "Mock Mode" if mock_mode else "BLE Mode" }}</span>
+{% endblock %}
+
+{% block extra_head %}
+<style>
+    .device-card { text-align: center; }
+    .status-dot {
+        display: inline-block;
+        width: 10px; height: 10px;
+        border-radius: 50%;
+        background: #ccc;
+        margin-right: 6px;
+        vertical-align: middle;
+    }
+    .status-dot.connected { background: #2ecc71; }
+    .accel-grid {
+        display: grid;
+        grid-template-columns: auto 1fr;
+        gap: 4px 12px;
+        text-align: left;
+        margin-top: 12px;
+        font-family: "SF Mono", "Consolas", monospace;
+        font-size: 0.95rem;
+    }
+    .accel-label { color: #999; }
+    .start-section { text-align: center; margin-top: 24px; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="grid-2">
+    <div class="card device-card" id="left-card">
+        <h2>Left Hand Unit</h2>
+        <div>
+            <span class="status-dot" id="left-dot"></span>
+            <span id="left-status">Scanning...</span>
+        </div>
+        <div class="mt-1 text-muted" id="left-battery">Battery: --</div>
+        <hr style="margin: 12px 0; border: none; border-top: 1px solid #eee;">
+        <div style="font-weight: 500; font-size: 0.85rem; color: #777;">Live Accelerometer</div>
+        <div class="accel-grid">
+            <span class="accel-label">X:</span> <span id="left-ax">--</span>
+            <span class="accel-label">Y:</span> <span id="left-ay">--</span>
+            <span class="accel-label">Z:</span> <span id="left-az">--</span>
+        </div>
+    </div>
+    <div class="card device-card" id="right-card">
+        <h2>Right Hand Unit</h2>
+        <div>
+            <span class="status-dot" id="right-dot"></span>
+            <span id="right-status">Scanning...</span>
+        </div>
+        <div class="mt-1 text-muted" id="right-battery">Battery: --</div>
+        <hr style="margin: 12px 0; border: none; border-top: 1px solid #eee;">
+        <div style="font-weight: 500; font-size: 0.85rem; color: #777;">Live Accelerometer</div>
+        <div class="accel-grid">
+            <span class="accel-label">X:</span> <span id="right-ax">--</span>
+            <span class="accel-label">Y:</span> <span id="right-ay">--</span>
+            <span class="accel-label">Z:</span> <span id="right-az">--</span>
+        </div>
+    </div>
+</div>
+
+<div class="start-section">
+    <button class="btn btn-primary" id="start-btn" onclick="startSession()">Start Session</button>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const es = new EventSource("/api/stream");
+es.onmessage = function(e) {
+    const d = JSON.parse(e.data);
+    // Left
+    if (d.left_connected) {
+        document.getElementById("left-dot").className = "status-dot connected";
+        document.getElementById("left-status").textContent = "Connected";
+        document.getElementById("left-battery").textContent = "Battery: " + d.left_battery + "%";
+        document.getElementById("left-ax").textContent = (d.left_accel_x >= 0 ? "+" : "") + d.left_accel_x.toFixed(2) + "g";
+        document.getElementById("left-ay").textContent = (d.left_accel_y >= 0 ? "+" : "") + d.left_accel_y.toFixed(2) + "g";
+        document.getElementById("left-az").textContent = (d.left_accel_z >= 0 ? "+" : "") + d.left_accel_z.toFixed(2) + "g";
+    }
+    // Right
+    if (d.right_connected) {
+        document.getElementById("right-dot").className = "status-dot connected";
+        document.getElementById("right-status").textContent = "Connected";
+        document.getElementById("right-battery").textContent = "Battery: " + d.right_battery + "%";
+        document.getElementById("right-ax").textContent = (d.right_accel_x >= 0 ? "+" : "") + d.right_accel_x.toFixed(2) + "g";
+        document.getElementById("right-ay").textContent = (d.right_accel_y >= 0 ? "+" : "") + d.right_accel_y.toFixed(2) + "g";
+        document.getElementById("right-az").textContent = (d.right_accel_z >= 0 ? "+" : "") + d.right_accel_z.toFixed(2) + "g";
+    }
+
+    if (d.session_active) {
+        window.location.href = "/session";
+    }
+};
+
+function startSession() {
+    document.getElementById("start-btn").disabled = true;
+    document.getElementById("start-btn").textContent = "Starting...";
+    fetch("/api/start_session", { method: "POST" })
+        .then(r => r.json())
+        .then(() => { window.location.href = "/session"; })
+        .catch(() => {
+            document.getElementById("start-btn").disabled = false;
+            document.getElementById("start-btn").textContent = "Start Session";
+        });
+}
+</script>
+{% endblock %}

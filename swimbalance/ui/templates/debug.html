@@ -1,0 +1,196 @@
+{% extends "base.html" %}
+{% block title_suffix %} — Signal Debug{% endblock %}
+
+{% block extra_head %}
+<style>
+    canvas { width: 100%; height: 250px; border: 1px solid #ddd; border-radius: 6px; background: #fafafa; }
+    .stats { font-family: "SF Mono", "Consolas", monospace; font-size: 0.85rem; margin-top: 6px; color: #666; }
+    .legend { display: flex; gap: 16px; font-size: 0.85rem; margin-bottom: 8px; flex-wrap: wrap; }
+    .legend span { display: flex; align-items: center; gap: 4px; }
+    .legend .swatch { width: 14px; height: 3px; display: inline-block; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="card">
+    <h2>Gyro Debug — Left Hand</h2>
+    <div class="legend">
+        <span><span class="swatch" style="background:rgba(52,152,219,0.35);"></span> Raw gyro</span>
+        <span><span class="swatch" style="background:#e74c3c;"></span> Filtered gyro</span>
+        <span><span class="swatch" style="background:#2ecc71; height:1px; border-top: 2px dashed #2ecc71;"></span> Arm (+)</span>
+        <span><span class="swatch" style="background:#e74c3c; height:1px; border-top: 2px dashed #e74c3c;"></span> Fire (-)</span>
+        <span><span class="swatch" style="background:#e67e22; width:8px; height:8px; border-radius:50%;"></span> Stroke</span>
+    </div>
+    <canvas id="canvas-left"></canvas>
+    <div class="stats" id="stats-left">Waiting for data...</div>
+</div>
+
+<div class="card">
+    <h2>Gyro Debug — Right Hand</h2>
+    <div class="legend">
+        <span><span class="swatch" style="background:rgba(52,152,219,0.35);"></span> Raw gyro</span>
+        <span><span class="swatch" style="background:#e74c3c;"></span> Filtered gyro</span>
+        <span><span class="swatch" style="background:#2ecc71; height:1px; border-top: 2px dashed #2ecc71;"></span> Arm (+)</span>
+        <span><span class="swatch" style="background:#e74c3c; height:1px; border-top: 2px dashed #e74c3c;"></span> Fire (-)</span>
+        <span><span class="swatch" style="background:#e67e22; width:8px; height:8px; border-radius:50%;"></span> Stroke</span>
+    </div>
+    <canvas id="canvas-right"></canvas>
+    <div class="stats" id="stats-right">Waiting for data...</div>
+</div>
+
+<div class="card" style="text-align:center;">
+    <p class="text-muted">Start a session, then open this page to see the live gyroscope signal.</p>
+    <p class="text-muted">A stroke is counted when the red line rises above the green <b>arm</b> line, then falls below the red <b>fire</b> line.</p>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function drawSignal(canvasId, statsId, data, hystDps) {
+    const canvas = document.getElementById(canvasId);
+    const ctx = canvas.getContext("2d");
+    canvas.width = canvas.clientWidth * 2;
+    canvas.height = canvas.clientHeight * 2;
+    ctx.scale(2, 2);
+    const W = canvas.clientWidth;
+    const H = canvas.clientHeight;
+
+    const ts = data.timestamps || [];
+    const filtered = data.filtered || [];
+    const rawGyro = data.raw_gyro || [];
+    const strokeTimes = data.stroke_times || [];
+    const axis = data.gyro_axis || "x";
+
+    if (ts.length < 2) return;
+
+    ctx.clearRect(0, 0, W, H);
+
+    const tMin = ts[0], tMax = ts[ts.length - 1];
+    const tRange = tMax - tMin || 1;
+
+    // Symmetric Y scale: find max absolute value
+    let absMax = 1;
+    for (let i = 0; i < filtered.length; i++) absMax = Math.max(absMax, Math.abs(filtered[i]));
+    for (let i = 0; i < rawGyro.length; i++) absMax = Math.max(absMax, Math.abs(rawGyro[i]));
+    absMax *= 1.15;
+
+    function tx(t) { return ((t - tMin) / tRange) * W; }
+    function ty(v) { return H / 2 - (v / absMax) * (H / 2); }
+
+    // Zero line (gray thin)
+    const zeroY = ty(0);
+    ctx.beginPath();
+    ctx.strokeStyle = "#ccc";
+    ctx.lineWidth = 0.5;
+    ctx.moveTo(0, zeroY);
+    ctx.lineTo(W, zeroY);
+    ctx.stroke();
+
+    // Arm threshold line (+hysteresis, green dashed)
+    const armY = ty(hystDps);
+    ctx.beginPath();
+    ctx.strokeStyle = "#2ecc71";
+    ctx.lineWidth = 1;
+    ctx.setLineDash([6, 4]);
+    ctx.moveTo(0, armY);
+    ctx.lineTo(W, armY);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = "#2ecc71";
+    ctx.font = "10px sans-serif";
+    ctx.fillText("arm +" + hystDps.toFixed(0) + "°/s", 4, armY - 4);
+
+    // Fire threshold line (-hysteresis, red dashed)
+    const fireY = ty(-hystDps);
+    ctx.beginPath();
+    ctx.strokeStyle = "#e74c3c";
+    ctx.lineWidth = 1;
+    ctx.setLineDash([6, 4]);
+    ctx.moveTo(0, fireY);
+    ctx.lineTo(W, fireY);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = "#e74c3c";
+    ctx.font = "10px sans-serif";
+    ctx.fillText("fire -" + hystDps.toFixed(0) + "°/s", 4, fireY + 12);
+
+    // Shade dead zone between thresholds
+    ctx.fillStyle = "rgba(200,200,200,0.1)";
+    ctx.fillRect(0, armY, W, fireY - armY);
+
+    // Raw gyro (blue, light)
+    ctx.beginPath();
+    ctx.strokeStyle = "rgba(52,152,219,0.3)";
+    ctx.lineWidth = 1;
+    for (let i = 0; i < ts.length; i++) {
+        const x = tx(ts[i]), y = ty(rawGyro[i]);
+        i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+
+    // Filtered gyro (red)
+    ctx.beginPath();
+    ctx.strokeStyle = "#e74c3c";
+    ctx.lineWidth = 1.5;
+    for (let i = 0; i < ts.length; i++) {
+        const x = tx(ts[i]), y = ty(filtered[i]);
+        i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+
+    // Stroke markers — vertical lines at each zero crossing
+    ctx.strokeStyle = "rgba(230,126,34,0.4)";
+    ctx.lineWidth = 1;
+    for (let i = 0; i < strokeTimes.length; i++) {
+        const st = strokeTimes[i];
+        if (st >= tMin && st <= tMax) {
+            const x = tx(st);
+            ctx.beginPath();
+            ctx.moveTo(x, 0);
+            ctx.lineTo(x, H);
+            ctx.stroke();
+
+            // Orange dot on zero line
+            ctx.fillStyle = "#e67e22";
+            ctx.beginPath();
+            ctx.arc(x, zeroY, 4, 0, 2 * Math.PI);
+            ctx.fill();
+        }
+    }
+
+    // Y-axis scale label
+    ctx.fillStyle = "#999";
+    ctx.font = "9px sans-serif";
+    ctx.fillText("gyro_" + axis + " ±" + absMax.toFixed(0) + "°/s", W - 100, 12);
+
+    // Stats
+    const statsEl = document.getElementById(statsId);
+    const recent = filtered.slice(-50);
+    const maxR = Math.max(...recent);
+    const minR = Math.min(...recent);
+    statsEl.textContent =
+        "Strokes: " + strokeTimes.length +
+        " | Axis: gyro_" + axis +
+        " | Filtered range (last 1s): " + minR.toFixed(1) + " to " + maxR.toFixed(1) + "°/s" +
+        " | Samples: " + ts.length;
+}
+
+function poll() {
+    fetch("/api/debug_signal")
+        .then(r => r.json())
+        .then(d => {
+            const h = d.hysteresis_dps || 20;
+            if (d.left && d.left.timestamps && d.left.timestamps.length > 0) {
+                drawSignal("canvas-left", "stats-left", d.left, h);
+            }
+            if (d.right && d.right.timestamps && d.right.timestamps.length > 0) {
+                drawSignal("canvas-right", "stats-right", d.right, h);
+            }
+        })
+        .catch(() => {});
+}
+
+setInterval(poll, 500);
+poll();
+</script>
+{% endblock %}

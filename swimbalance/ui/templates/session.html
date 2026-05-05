@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% block title_suffix %} — Recording{% endblock %}
+
+{% block extra_head %}
+<style>
+    .recording-badge {
+        display: inline-block;
+        background: #fdeaea;
+        color: #e74c3c;
+        padding: 4px 12px;
+        border-radius: 12px;
+        font-size: 0.85rem;
+        font-weight: 600;
+        animation: pulse 1.5s ease-in-out infinite;
+    }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+    .timer {
+        font-family: "SF Mono", "Consolas", monospace;
+        font-size: 1.8rem;
+        font-weight: 700;
+        text-align: center;
+        margin: 8px 0 16px;
+    }
+    .packet-count {
+        font-size: 2.5rem;
+        font-weight: 700;
+        line-height: 1;
+    }
+    .packet-label { color: #999; font-size: 0.95rem; }
+    .info-note {
+        color: #888;
+        font-size: 0.9rem;
+        margin-top: 16px;
+        text-align: center;
+    }
+    .stop-section { text-align: center; margin-top: 24px; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="text-center mb-2">
+    <span class="recording-badge">Recording</span>
+</div>
+<div class="timer" id="timer">00:00:00</div>
+
+<div class="grid-2">
+    <div class="card text-center">
+        <h2>Left Hand</h2>
+        <div class="packet-count" id="packets-left">0</div>
+        <div class="packet-label">samples collected</div>
+    </div>
+    <div class="card text-center">
+        <h2>Right Hand</h2>
+        <div class="packet-count" id="packets-right">0</div>
+        <div class="packet-label">samples collected</div>
+    </div>
+</div>
+
+<div class="info-note">
+    Stroke analysis will run when you stop the session.
+</div>
+
+<div class="stop-section">
+    <button class="btn btn-danger" id="stop-btn" onclick="stopSession()">Stop Session</button>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const es = new EventSource("/api/stream");
+es.onmessage = function(e) {
+    const d = JSON.parse(e.data);
+
+    if (!d.session_active) {
+        es.close();
+        window.location.href = "/history";
+        return;
+    }
+
+    // Timer
+    if (d.elapsed_seconds !== undefined) {
+        const h = Math.floor(d.elapsed_seconds / 3600);
+        const m = Math.floor((d.elapsed_seconds % 3600) / 60);
+        const s = d.elapsed_seconds % 60;
+        document.getElementById("timer").textContent =
+            String(h).padStart(2, "0") + ":" + String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0");
+    }
+
+    // Packet counts
+    document.getElementById("packets-left").textContent = d.packets_left || 0;
+    document.getElementById("packets-right").textContent = d.packets_right || 0;
+};
+
+function stopSession() {
+    document.getElementById("stop-btn").disabled = true;
+    document.getElementById("stop-btn").textContent = "Processing strokes...";
+    fetch("/api/stop_session", { method: "POST" })
+        .then(r => r.json())
+        .then(() => { window.location.href = "/history"; });
+}
+</script>
+{% endblock %}
